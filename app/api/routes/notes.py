@@ -5,17 +5,25 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.api.dependencies import get_current_user
 from app.db.session import get_db
 from app.models.note import Note
+from app.models.user import User
 from app.schemas.note import NoteCreate, NoteRead, NoteReplace, NoteStatus, NoteUpdate
 
 router = APIRouter(prefix="/notes", tags=["notes"])
 DatabaseSession = Annotated[Session, Depends(get_db)]
+CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
-def get_note_or_404(note_id: UUID, db: Session) -> Note:
+def get_note_or_404(note_id: UUID, user: User, db: Session) -> Note:
     note = db.get(Note, note_id)
     if note is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Note not found",
+        )
+    if note.user_id != user.id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Note not found",
@@ -26,12 +34,13 @@ def get_note_or_404(note_id: UUID, db: Session) -> Note:
 @router.get("", response_model=list[NoteRead])
 def list_notes(
     db: DatabaseSession,
+    current_user: CurrentUser,
     note_status: Annotated[NoteStatus | None, Query(alias="status")] = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[Note]:
-    statement = select(Note)
+    statement = select(Note).where(Note.user_id == current_user.id)
     if note_status is not None:
         statement = statement.where(Note.status == note_status.value)
     if q:
@@ -49,8 +58,8 @@ def list_notes(
 
 
 @router.post("", response_model=NoteRead, status_code=status.HTTP_201_CREATED)
-def create_note(payload: NoteCreate, db: DatabaseSession) -> Note:
-    note = Note(**payload.model_dump())
+def create_note(payload: NoteCreate, db: DatabaseSession, current_user: CurrentUser) -> Note:
+    note = Note(user_id=current_user.id, **payload.model_dump())
     db.add(note)
     db.commit()
     db.refresh(note)
@@ -58,13 +67,18 @@ def create_note(payload: NoteCreate, db: DatabaseSession) -> Note:
 
 
 @router.get("/{note_id}", response_model=NoteRead)
-def read_note(note_id: UUID, db: DatabaseSession) -> Note:
-    return get_note_or_404(note_id, db)
+def read_note(note_id: UUID, db: DatabaseSession, current_user: CurrentUser) -> Note:
+    return get_note_or_404(note_id, current_user, db)
 
 
 @router.put("/{note_id}", response_model=NoteRead)
-def replace_note(note_id: UUID, payload: NoteReplace, db: DatabaseSession) -> Note:
-    note = get_note_or_404(note_id, db)
+def replace_note(
+    note_id: UUID,
+    payload: NoteReplace,
+    db: DatabaseSession,
+    current_user: CurrentUser,
+) -> Note:
+    note = get_note_or_404(note_id, current_user, db)
     note.title = payload.title
     note.content = payload.content
     db.commit()
@@ -73,8 +87,13 @@ def replace_note(note_id: UUID, payload: NoteReplace, db: DatabaseSession) -> No
 
 
 @router.patch("/{note_id}", response_model=NoteRead)
-def update_note(note_id: UUID, payload: NoteUpdate, db: DatabaseSession) -> Note:
-    note = get_note_or_404(note_id, db)
+def update_note(
+    note_id: UUID,
+    payload: NoteUpdate,
+    db: DatabaseSession,
+    current_user: CurrentUser,
+) -> Note:
+    note = get_note_or_404(note_id, current_user, db)
     for field, value in payload.model_dump(exclude_unset=True, exclude_none=True).items():
         setattr(note, field, value.value if isinstance(value, NoteStatus) else value)
 
@@ -90,8 +109,12 @@ def update_note(note_id: UUID, payload: NoteUpdate, db: DatabaseSession) -> Note
 
 
 @router.delete("/{note_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_note(note_id: UUID, db: DatabaseSession) -> Response:
-    note = get_note_or_404(note_id, db)
+def delete_note(
+    note_id: UUID,
+    db: DatabaseSession,
+    current_user: CurrentUser,
+) -> Response:
+    note = get_note_or_404(note_id, current_user, db)
     db.delete(note)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
