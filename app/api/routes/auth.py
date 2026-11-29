@@ -39,4 +39,7 @@ def login(payload: LoginRequest, db: DatabaseSession) -> TokenResponse:
             detail="Invalid email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return TokenResponse(access_token=create_access_token(str(user.id)))
+    return TokenResponse(
+        access_token=create_access_token(str(user.id)),
+        user=user,
+    )
