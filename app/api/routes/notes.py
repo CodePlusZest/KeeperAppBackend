@@ -79,6 +79,7 @@ def search_notes(
     q: Annotated[str, Query(min_length=1, max_length=200)],
     db: DatabaseSession,
     current_user: CurrentUser,
+    note_status: Annotated[NoteStatus | None, Query(alias="status")] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[Note]:
@@ -87,7 +88,11 @@ def search_notes(
         select(Note)
         .where(Note.user_id == current_user.id)
         .where(or_(Note.title.ilike(search), Note.content.ilike(search)))
-        .order_by(Note.pinned.desc(), Note.updated_at.desc())
+    )
+    if note_status is not None:
+        statement = statement.where(Note.status == note_status.value)
+    statement = (
+        statement.order_by(Note.pinned.desc(), Note.updated_at.desc())
         .limit(limit)
         .offset(offset)
     )

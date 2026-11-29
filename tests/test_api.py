@@ -102,6 +102,20 @@ def test_search_pin_and_archive_note() -> None:
     assert archived.status_code == 200
     assert archived.json()["status"] == "archived"
 
+    archived_notes = client.get(
+        "/api/notes?status=archived",
+        headers=headers,
+    )
+    assert archived_notes.status_code == 200
+    assert [item["id"] for item in archived_notes.json()] == [note_id]
+
+    archive_search = client.get(
+        "/api/notes/search?q=Unique&status=archived",
+        headers=headers,
+    )
+    assert archive_search.status_code == 200
+    assert [item["id"] for item in archive_search.json()] == [note_id]
+
 
 def test_note_requires_authentication_and_blocks_other_users() -> None:
     unauthenticated = client.get("/api/notes")
