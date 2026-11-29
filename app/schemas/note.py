@@ -46,6 +46,18 @@ class NoteUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class PinUpdate(BaseModel):
+    pinned: bool
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class ArchiveUpdate(BaseModel):
+    archived: bool
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class NoteRead(BaseModel):
     id: UUID
     title: str

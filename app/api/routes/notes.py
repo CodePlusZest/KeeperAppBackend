@@ -9,7 +9,15 @@ from app.api.dependencies import get_current_user
 from app.db.session import get_db
 from app.models.note import Note
 from app.models.user import User
-from app.schemas.note import NoteCreate, NoteRead, NoteReplace, NoteStatus, NoteUpdate
+from app.schemas.note import (
+    ArchiveUpdate,
+    NoteCreate,
+    NoteRead,
+    NoteReplace,
+    NoteStatus,
+    NoteUpdate,
+    PinUpdate,
+)
 
 router = APIRouter(prefix="/notes", tags=["notes"])
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -61,6 +69,61 @@ def list_notes(
 def create_note(payload: NoteCreate, db: DatabaseSession, current_user: CurrentUser) -> Note:
     note = Note(user_id=current_user.id, **payload.model_dump())
     db.add(note)
+    db.commit()
+    db.refresh(note)
+    return note
+
+
+@router.get("/search", response_model=list[NoteRead])
+def search_notes(
+    q: Annotated[str, Query(min_length=1, max_length=200)],
+    db: DatabaseSession,
+    current_user: CurrentUser,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[Note]:
+    search = f"%{q.strip()}%"
+    statement = (
+        select(Note)
+        .where(Note.user_id == current_user.id)
+        .where(or_(Note.title.ilike(search), Note.content.ilike(search)))
+        .order_by(Note.pinned.desc(), Note.updated_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(db.scalars(statement))
+
+
+@router.patch("/{note_id}/pin", response_model=NoteRead)
+def set_note_pinned(
+    note_id: UUID,
+    db: DatabaseSession,
+    current_user: CurrentUser,
+    payload: PinUpdate | None = None,
+) -> Note:
+    note = get_note_or_404(note_id, current_user, db)
+    note.pinned = not note.pinned if payload is None else payload.pinned
+    db.commit()
+    db.refresh(note)
+    return note
+
+
+@router.patch("/{note_id}/archive", response_model=NoteRead)
+def set_note_archived(
+    note_id: UUID,
+    db: DatabaseSession,
+    current_user: CurrentUser,
+    payload: ArchiveUpdate | None = None,
+) -> Note:
+    note = get_note_or_404(note_id, current_user, db)
+    if payload is None:
+        note.status = (
+            "active"
+            if note.status == "archived"
+            else "archived"
+        )
+    else:
+        note.status = "archived" if payload.archived else "active"
     db.commit()
     db.refresh(note)
     return note

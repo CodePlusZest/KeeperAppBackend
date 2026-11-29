@@ -1,7 +1,7 @@
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
-from fastapi.testclient import TestClient
 
 from app.db.base import Base
 from app.db.session import get_db
@@ -36,6 +36,15 @@ def teardown_module() -> None:
     Base.metadata.drop_all(bind=engine)
 
 
+def auth_headers(email: str = "test@example.com", password: str = "test-password") -> dict[str, str]:
+    login = client.post(
+        "/api/auth/login",
+        json={"email": email, "password": password},
+    )
+    assert login.status_code == 200
+    return {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+
 def test_health_check() -> None:
     response = client.get("/api/health")
     assert response.status_code == 200
@@ -54,14 +63,7 @@ def test_register_login_and_create_user_note() -> None:
     assert register.status_code == 201
     assert register.json()["user"]["email"] == "test@example.com"
 
-    login = client.post(
-        "/api/auth/login",
-        json={"email": "test@example.com", "password": "test-password"},
-    )
-    assert login.status_code == 200
-    token = login.json()["access_token"]
-    headers = {"Authorization": f"Bearer {token}"}
-
+    headers = auth_headers()
     created = client.post(
         "/api/notes",
         headers=headers,
@@ -75,9 +77,55 @@ def test_register_login_and_create_user_note() -> None:
     assert len(listed.json()) == 1
 
 
-def test_note_requires_authentication() -> None:
-    response = client.get("/api/notes")
-    assert response.status_code == 401
+def test_search_pin_and_archive_note() -> None:
+    headers = auth_headers()
+    created = client.post(
+        "/api/notes",
+        headers=headers,
+        json={"title": "Search target", "content": "Unique keeper text"},
+    )
+    note_id = created.json()["id"]
+
+    search = client.get("/api/notes/search?q=Unique", headers=headers)
+    assert search.status_code == 200
+    assert len(search.json()) == 1
+
+    pinned = client.patch(f"/api/notes/{note_id}/pin", headers=headers)
+    assert pinned.status_code == 200
+    assert pinned.json()["pinned"] is True
+
+    archived = client.patch(
+        f"/api/notes/{note_id}/archive",
+        headers=headers,
+        json={"archived": True},
+    )
+    assert archived.status_code == 200
+    assert archived.json()["status"] == "archived"
+
+
+def test_note_requires_authentication_and_blocks_other_users() -> None:
+    unauthenticated = client.get("/api/notes")
+    assert unauthenticated.status_code == 401
+
+    first_headers = auth_headers()
+    created = client.post(
+        "/api/notes",
+        headers=first_headers,
+        json={"title": "First user note", "content": "Private"},
+    )
+    note_id = created.json()["id"]
+
+    client.post(
+        "/api/auth/register",
+        json={
+            "name": "Second User",
+            "email": "second@example.com",
+            "password": "second-password",
+        },
+    )
+    second_headers = auth_headers("second@example.com", "second-password")
+    blocked = client.get(f"/api/notes/{note_id}", headers=second_headers)
+    assert blocked.status_code == 404
 
 
 def test_duplicate_registration_is_rejected() -> None:

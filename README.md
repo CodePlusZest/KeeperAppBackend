@@ -39,6 +39,9 @@ uvicorn app.main:app --reload --port 8000
 - `GET /api/notes/{id}` retrieves one note.
 - `PUT /api/notes/{id}` replaces a note's title and content.
 - `PATCH /api/notes/{id}` updates supplied title, content, status, or pinned fields.
+- `GET /api/notes/search?q=` searches the authenticated user's notes.
+- `PATCH /api/notes/{id}/pin` toggles pin status; optionally accepts `{"pinned": true|false}`.
+- `PATCH /api/notes/{id}/archive` toggles archive status; optionally accepts `{"archived": true|false}`.
 - `DELETE /api/notes/{id}` permanently deletes a note.
 
 Note IDs are UUIDs. `createdAt` and `updatedAt` are Unix timestamps in milliseconds to match the frontend note type.
