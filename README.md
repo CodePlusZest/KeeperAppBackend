@@ -18,7 +18,10 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Edit `.env` and set `DATABASE_URL` to your PostgreSQL connection URL. This project uses Psycopg 3, so use the `postgresql+psycopg://` scheme. For Supabase, include `?sslmode=require`; URL-encode special characters in the password. Set `FRONTEND_ORIGINS` to the frontend origin, normally `http://localhost:5173`.
+Edit `.env` and choose one configuration source:
+
+- **Infisical:** Set all six `INFISICAL_*` values for a Universal Auth machine identity. The identity needs permission to read secrets from the configured project, environment, and path. Store `DATABASE_URL` and `JWT_SECRET_KEY` there; optional `FRONTEND_ORIGINS`, `JWT_ALGORITHM`, and `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` secrets override their defaults. Settings are fetched once when the backend starts, so restart the backend to load changes.
+- **Local development:** Leave all `INFISICAL_*` values empty and set `DATABASE_URL` and a strong `JWT_SECRET_KEY` in `.env`. This project uses Psycopg 3, so use the `postgresql+psycopg://` scheme. For Supabase, include `?sslmode=require`; URL-encode special characters in the password. Set `FRONTEND_ORIGINS` to the frontend origin, normally `http://localhost:5173`.
 
 Do not commit `.env` or share a connection URL containing your password.
 
