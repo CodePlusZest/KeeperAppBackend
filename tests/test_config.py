@@ -117,6 +117,27 @@ def test_infisical_settings_override_local_settings(monkeypatch) -> None:
     assert settings.jwt_access_token_expire_minutes == 45
 
 
+def test_app_lifespan_initializes_and_closes_database(monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    settings = SimpleNamespace(database_url="sqlite:///startup-test.db")
+    get_settings = Mock(return_value=settings)
+    initialize_database = Mock()
+    close_database = Mock()
+    monkeypatch.setattr(main, "get_settings", get_settings)
+    monkeypatch.setattr(main, "initialize_database", initialize_database)
+    monkeypatch.setattr(main, "close_database", close_database)
+
+    with TestClient(main.app):
+        pass
+
+    get_settings.assert_called_once_with()
+    initialize_database.assert_called_once_with(settings.database_url)
+    close_database.assert_called_once_with()
+
+
 def test_missing_required_infisical_secret_fails_startup(monkeypatch) -> None:
     connection = config.InfisicalConnection(
         client_id="test-client-id",

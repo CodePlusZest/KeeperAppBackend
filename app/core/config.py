@@ -5,12 +5,8 @@ from infisical_sdk import InfisicalSDKClient
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class Settings(BaseSettings):
-    database_url: str
+class CorsSettings(BaseSettings):
     frontend_origins: str = "http://localhost:5173"
-    jwt_secret_key: str
-    jwt_algorithm: str = "HS256"
-    jwt_access_token_expire_minutes: int = 60
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -21,6 +17,13 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> list[str]:
         return [origin.strip() for origin in self.frontend_origins.split(",") if origin.strip()]
+
+
+class Settings(CorsSettings):
+    database_url: str
+    jwt_secret_key: str
+    jwt_algorithm: str = "HS256"
+    jwt_access_token_expire_minutes: int = 60
 
 
 class InfisicalEnvironment(BaseSettings):
@@ -114,7 +117,6 @@ def fetch_infisical_secrets(connection: InfisicalConnection) -> dict[str, str]:
 _RUNTIME_SECRET_FIELDS = {
     "DATABASE_URL": "database_url",
     "JWT_SECRET_KEY": "jwt_secret_key",
-    "FRONTEND_ORIGINS": "frontend_origins",
     "JWT_ALGORITHM": "jwt_algorithm",
     "JWT_ACCESS_TOKEN_EXPIRE_MINUTES": "jwt_access_token_expire_minutes",
 }
