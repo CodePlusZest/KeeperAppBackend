@@ -150,3 +150,49 @@ def test_duplicate_registration_is_rejected() -> None:
     }
     response = client.post("/api/auth/register", json=payload)
     assert response.status_code == 409
+
+
+def test_theme_preference_is_persisted_per_authenticated_user() -> None:
+    first_headers = auth_headers()
+
+    initial = client.get("/api/users/me/preferences", headers=first_headers)
+    assert initial.status_code == 200
+    assert initial.json() == {"theme_preference": "light"}
+
+    updated = client.patch(
+        "/api/users/me/preferences",
+        headers=first_headers,
+        json={"theme_preference": "dark"},
+    )
+    assert updated.status_code == 200
+    assert updated.json() == {"theme_preference": "dark"}
+
+    second_user = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Theme User",
+            "email": "theme@example.com",
+            "password": "theme-password",
+        },
+    )
+    assert second_user.status_code == 201
+    second_headers = auth_headers("theme@example.com", "theme-password")
+    second_preference = client.get(
+        "/api/users/me/preferences",
+        headers=second_headers,
+    )
+    assert second_preference.status_code == 200
+    assert second_preference.json() == {"theme_preference": "light"}
+
+
+def test_theme_preference_requires_authentication_and_valid_value() -> None:
+    unauthenticated = client.get("/api/users/me/preferences")
+    assert unauthenticated.status_code == 401
+
+    headers = auth_headers()
+    invalid = client.patch(
+        "/api/users/me/preferences",
+        headers=headers,
+        json={"theme_preference": "sepia"},
+    )
+    assert invalid.status_code == 422

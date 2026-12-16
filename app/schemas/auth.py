@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -19,6 +20,7 @@ class UserRead(BaseModel):
     id: UUID
     name: str
     email: str
+    theme_preference: Literal["light", "dark"]
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

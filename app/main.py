@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import auth, health, notes
+from app.api.routes import auth, health, notes, users
 from app.core.config import CorsSettings, get_settings
 from app.db.session import close_database, initialize_database
 
@@ -35,3 +35,4 @@ app.add_middleware(
 app.include_router(health.router, prefix="/api")
 app.include_router(auth.router, prefix="/api")
 app.include_router(notes.router, prefix="/api")
+app.include_router(users.router, prefix="/api")
