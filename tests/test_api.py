@@ -55,7 +55,8 @@ def test_register_login_and_create_user_note() -> None:
     register = client.post(
         "/api/auth/register",
         json={
-            "name": "Test User",
+            "first_name": "Test",
+            "last_name": "User",
             "email": "test@example.com",
             "password": "test-password",
         },
@@ -132,7 +133,8 @@ def test_note_requires_authentication_and_blocks_other_users() -> None:
     client.post(
         "/api/auth/register",
         json={
-            "name": "Second User",
+            "first_name": "Second",
+            "last_name": "User",
             "email": "second@example.com",
             "password": "second-password",
         },
@@ -144,7 +146,8 @@ def test_note_requires_authentication_and_blocks_other_users() -> None:
 
 def test_duplicate_registration_is_rejected() -> None:
     payload = {
-        "name": "Another User",
+        "first_name": "Another",
+        "last_name": "User",
         "email": "test@example.com",
         "password": "another-password",
     }
@@ -170,7 +173,8 @@ def test_theme_preference_is_persisted_per_authenticated_user() -> None:
     second_user = client.post(
         "/api/auth/register",
         json={
-            "name": "Theme User",
+            "first_name": "Theme",
+            "last_name": "User",
             "email": "theme@example.com",
             "password": "theme-password",
         },
@@ -196,3 +200,46 @@ def test_theme_preference_requires_authentication_and_valid_value() -> None:
         json={"theme_preference": "sepia"},
     )
     assert invalid.status_code == 422
+
+
+def test_profile_can_be_read_and_updated() -> None:
+    headers = auth_headers()
+
+    profile = client.get("/api/users/me/profile", headers=headers)
+    assert profile.status_code == 200
+    assert profile.json()["first_name"] == "Test"
+    assert profile.json()["last_name"] == "User"
+    assert profile.json()["birthday"] is None
+    assert profile.json()["created_at"]
+
+    updated = client.patch(
+        "/api/users/me/profile",
+        headers=headers,
+        json={
+            "first_name": "Updated",
+            "last_name": "Person",
+            "birthday": "1990-04-15",
+        },
+    )
+    assert updated.status_code == 200
+    assert updated.json()["first_name"] == "Updated"
+    assert updated.json()["last_name"] == "Person"
+    assert updated.json()["birthday"] == "1990-04-15"
+
+    persisted = client.get("/api/users/me/profile", headers=headers)
+    assert persisted.json()["first_name"] == "Updated"
+    assert persisted.json()["last_name"] == "Person"
+    assert persisted.json()["birthday"] == "1990-04-15"
+
+
+def test_profile_requires_authentication_and_non_blank_names() -> None:
+    unauthenticated = client.get("/api/users/me/profile")
+    assert unauthenticated.status_code == 401
+
+    headers = auth_headers()
+    blank_name = client.patch(
+        "/api/users/me/profile",
+        headers=headers,
+        json={"first_name": " ", "last_name": "User", "birthday": None},
+    )
+    assert blank_name.status_code == 422

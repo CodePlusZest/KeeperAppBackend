@@ -15,14 +15,16 @@ DatabaseSession = Annotated[Session, Depends(get_db)]
 
 @router.post("/register", response_model=RegisterResponse, status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterRequest, db: DatabaseSession) -> RegisterResponse:
-    name = payload.name.strip()
     email = payload.email.strip().lower()
-    if not name:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Name is required")
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email is already registered")
 
-    user = User(name=name, email=email, password_hash=hash_password(payload.password))
+    user = User(
+        first_name=payload.first_name,
+        last_name=payload.last_name,
+        email=email,
+        password_hash=hash_password(payload.password),
+    )
     db.add(user)
     db.commit()
     db.refresh(user)
